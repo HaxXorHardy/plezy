@@ -7241,6 +7241,280 @@ class MusicSessionsCompanion extends UpdateCompanion<MusicSessionRow> {
   }
 }
 
+class $AudioLanguageIndexesTable extends AudioLanguageIndexes
+    with TableInfo<$AudioLanguageIndexesTable, AudioLanguageIndexRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AudioLanguageIndexesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<String> serverId = GeneratedColumn<String>(
+    'server_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _libraryIdMeta = const VerificationMeta(
+    'libraryId',
+  );
+  @override
+  late final GeneratedColumn<String> libraryId = GeneratedColumn<String>(
+    'library_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dataMeta = const VerificationMeta('data');
+  @override
+  late final GeneratedColumn<String> data = GeneratedColumn<String>(
+    'data',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [serverId, libraryId, data];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'audio_language_indexes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AudioLanguageIndexRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_serverIdMeta);
+    }
+    if (data.containsKey('library_id')) {
+      context.handle(
+        _libraryIdMeta,
+        libraryId.isAcceptableOrUnknown(data['library_id']!, _libraryIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_libraryIdMeta);
+    }
+    if (data.containsKey('data')) {
+      context.handle(
+        _dataMeta,
+        this.data.isAcceptableOrUnknown(data['data']!, _dataMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dataMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {serverId, libraryId};
+  @override
+  AudioLanguageIndexRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AudioLanguageIndexRow(
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}server_id'],
+      )!,
+      libraryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}library_id'],
+      )!,
+      data: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}data'],
+      )!,
+    );
+  }
+
+  @override
+  $AudioLanguageIndexesTable createAlias(String alias) {
+    return $AudioLanguageIndexesTable(attachedDatabase, alias);
+  }
+}
+
+class AudioLanguageIndexRow extends DataClass
+    implements Insertable<AudioLanguageIndexRow> {
+  /// Server machine id the library belongs to.
+  final String serverId;
+
+  /// Backend-native library id.
+  final String libraryId;
+
+  /// `AudioLanguageIndex.toJson` output.
+  final String data;
+  const AudioLanguageIndexRow({
+    required this.serverId,
+    required this.libraryId,
+    required this.data,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['server_id'] = Variable<String>(serverId);
+    map['library_id'] = Variable<String>(libraryId);
+    map['data'] = Variable<String>(data);
+    return map;
+  }
+
+  AudioLanguageIndexesCompanion toCompanion(bool nullToAbsent) {
+    return AudioLanguageIndexesCompanion(
+      serverId: Value(serverId),
+      libraryId: Value(libraryId),
+      data: Value(data),
+    );
+  }
+
+  factory AudioLanguageIndexRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AudioLanguageIndexRow(
+      serverId: serializer.fromJson<String>(json['serverId']),
+      libraryId: serializer.fromJson<String>(json['libraryId']),
+      data: serializer.fromJson<String>(json['data']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'serverId': serializer.toJson<String>(serverId),
+      'libraryId': serializer.toJson<String>(libraryId),
+      'data': serializer.toJson<String>(data),
+    };
+  }
+
+  AudioLanguageIndexRow copyWith({
+    String? serverId,
+    String? libraryId,
+    String? data,
+  }) => AudioLanguageIndexRow(
+    serverId: serverId ?? this.serverId,
+    libraryId: libraryId ?? this.libraryId,
+    data: data ?? this.data,
+  );
+  AudioLanguageIndexRow copyWithCompanion(AudioLanguageIndexesCompanion data) {
+    return AudioLanguageIndexRow(
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      libraryId: data.libraryId.present ? data.libraryId.value : this.libraryId,
+      data: data.data.present ? data.data.value : this.data,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AudioLanguageIndexRow(')
+          ..write('serverId: $serverId, ')
+          ..write('libraryId: $libraryId, ')
+          ..write('data: $data')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(serverId, libraryId, data);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AudioLanguageIndexRow &&
+          other.serverId == this.serverId &&
+          other.libraryId == this.libraryId &&
+          other.data == this.data);
+}
+
+class AudioLanguageIndexesCompanion
+    extends UpdateCompanion<AudioLanguageIndexRow> {
+  final Value<String> serverId;
+  final Value<String> libraryId;
+  final Value<String> data;
+  final Value<int> rowid;
+  const AudioLanguageIndexesCompanion({
+    this.serverId = const Value.absent(),
+    this.libraryId = const Value.absent(),
+    this.data = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AudioLanguageIndexesCompanion.insert({
+    required String serverId,
+    required String libraryId,
+    required String data,
+    this.rowid = const Value.absent(),
+  }) : serverId = Value(serverId),
+       libraryId = Value(libraryId),
+       data = Value(data);
+  static Insertable<AudioLanguageIndexRow> custom({
+    Expression<String>? serverId,
+    Expression<String>? libraryId,
+    Expression<String>? data,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (serverId != null) 'server_id': serverId,
+      if (libraryId != null) 'library_id': libraryId,
+      if (data != null) 'data': data,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AudioLanguageIndexesCompanion copyWith({
+    Value<String>? serverId,
+    Value<String>? libraryId,
+    Value<String>? data,
+    Value<int>? rowid,
+  }) {
+    return AudioLanguageIndexesCompanion(
+      serverId: serverId ?? this.serverId,
+      libraryId: libraryId ?? this.libraryId,
+      data: data ?? this.data,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (serverId.present) {
+      map['server_id'] = Variable<String>(serverId.value);
+    }
+    if (libraryId.present) {
+      map['library_id'] = Variable<String>(libraryId.value);
+    }
+    if (data.present) {
+      map['data'] = Variable<String>(data.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AudioLanguageIndexesCompanion(')
+          ..write('serverId: $serverId, ')
+          ..write('libraryId: $libraryId, ')
+          ..write('data: $data, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -7264,6 +7538,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ProfileConnectionsTable profileConnections =
       $ProfileConnectionsTable(this);
   late final $MusicSessionsTable musicSessions = $MusicSessionsTable(this);
+  late final $AudioLanguageIndexesTable audioLanguageIndexes =
+      $AudioLanguageIndexesTable(this);
   late final Index idxDownloadedMediaStatus = Index(
     'idx_downloaded_media_status',
     'CREATE INDEX idx_downloaded_media_status ON downloaded_media (status)',
@@ -7338,6 +7614,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     profiles,
     profileConnections,
     musicSessions,
+    audioLanguageIndexes,
     idxDownloadedMediaStatus,
     idxDownloadedMediaServer,
     idxDownloadedMediaParent,
@@ -11435,6 +11712,184 @@ typedef $$MusicSessionsTableProcessedTableManager =
       MusicSessionRow,
       PrefetchHooks Function()
     >;
+typedef $$AudioLanguageIndexesTableCreateCompanionBuilder =
+    AudioLanguageIndexesCompanion Function({
+      required String serverId,
+      required String libraryId,
+      required String data,
+      Value<int> rowid,
+    });
+typedef $$AudioLanguageIndexesTableUpdateCompanionBuilder =
+    AudioLanguageIndexesCompanion Function({
+      Value<String> serverId,
+      Value<String> libraryId,
+      Value<String> data,
+      Value<int> rowid,
+    });
+
+class $$AudioLanguageIndexesTableFilterComposer
+    extends Composer<_$AppDatabase, $AudioLanguageIndexesTable> {
+  $$AudioLanguageIndexesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get libraryId => $composableBuilder(
+    column: $table.libraryId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get data => $composableBuilder(
+    column: $table.data,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AudioLanguageIndexesTableOrderingComposer
+    extends Composer<_$AppDatabase, $AudioLanguageIndexesTable> {
+  $$AudioLanguageIndexesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get libraryId => $composableBuilder(
+    column: $table.libraryId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get data => $composableBuilder(
+    column: $table.data,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AudioLanguageIndexesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AudioLanguageIndexesTable> {
+  $$AudioLanguageIndexesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get libraryId =>
+      $composableBuilder(column: $table.libraryId, builder: (column) => column);
+
+  GeneratedColumn<String> get data =>
+      $composableBuilder(column: $table.data, builder: (column) => column);
+}
+
+class $$AudioLanguageIndexesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AudioLanguageIndexesTable,
+          AudioLanguageIndexRow,
+          $$AudioLanguageIndexesTableFilterComposer,
+          $$AudioLanguageIndexesTableOrderingComposer,
+          $$AudioLanguageIndexesTableAnnotationComposer,
+          $$AudioLanguageIndexesTableCreateCompanionBuilder,
+          $$AudioLanguageIndexesTableUpdateCompanionBuilder,
+          (
+            AudioLanguageIndexRow,
+            BaseReferences<
+              _$AppDatabase,
+              $AudioLanguageIndexesTable,
+              AudioLanguageIndexRow
+            >,
+          ),
+          AudioLanguageIndexRow,
+          PrefetchHooks Function()
+        > {
+  $$AudioLanguageIndexesTableTableManager(
+    _$AppDatabase db,
+    $AudioLanguageIndexesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AudioLanguageIndexesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AudioLanguageIndexesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$AudioLanguageIndexesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> serverId = const Value.absent(),
+                Value<String> libraryId = const Value.absent(),
+                Value<String> data = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AudioLanguageIndexesCompanion(
+                serverId: serverId,
+                libraryId: libraryId,
+                data: data,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String serverId,
+                required String libraryId,
+                required String data,
+                Value<int> rowid = const Value.absent(),
+              }) => AudioLanguageIndexesCompanion.insert(
+                serverId: serverId,
+                libraryId: libraryId,
+                data: data,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AudioLanguageIndexesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AudioLanguageIndexesTable,
+      AudioLanguageIndexRow,
+      $$AudioLanguageIndexesTableFilterComposer,
+      $$AudioLanguageIndexesTableOrderingComposer,
+      $$AudioLanguageIndexesTableAnnotationComposer,
+      $$AudioLanguageIndexesTableCreateCompanionBuilder,
+      $$AudioLanguageIndexesTableUpdateCompanionBuilder,
+      (
+        AudioLanguageIndexRow,
+        BaseReferences<
+          _$AppDatabase,
+          $AudioLanguageIndexesTable,
+          AudioLanguageIndexRow
+        >,
+      ),
+      AudioLanguageIndexRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -11468,4 +11923,6 @@ class $AppDatabaseManager {
       $$ProfileConnectionsTableTableManager(_db, _db.profileConnections);
   $$MusicSessionsTableTableManager get musicSessions =>
       $$MusicSessionsTableTableManager(_db, _db.musicSessions);
+  $$AudioLanguageIndexesTableTableManager get audioLanguageIndexes =>
+      $$AudioLanguageIndexesTableTableManager(_db, _db.audioLanguageIndexes);
 }

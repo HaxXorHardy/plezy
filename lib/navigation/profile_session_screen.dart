@@ -27,6 +27,7 @@ import '../providers/watch_state_store.dart';
 import '../database/app_database.dart';
 import '../screens/main_screen.dart';
 import '../screens/video_player_screen.dart';
+import '../services/audio_language_index_warmer.dart';
 import '../services/api_cache.dart';
 import '../services/agent_control_service.dart';
 import '../services/catalog/catalog_library_matcher.dart';
@@ -263,6 +264,23 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
                     isProfileBinding: () => activeProfile.isBinding,
                   );
                 },
+              ),
+              // Keeps the Jellyfin/Emby audio-language filter index current in
+              // the background for as long as the profile session lives.
+              Provider(
+                create: (context) {
+                  final multiServer = context.read<MultiServerProvider>();
+                  final libraries = context.read<LibrariesProvider>();
+                  return AudioLanguageIndexWarmer(
+                    librariesListenable: libraries,
+                    libraries: () => libraries.libraries,
+                    clientFor: (serverId) => multiServer.getClientForServer(ServerId(serverId)),
+                    // Same playback-quiet policy as the hub refetches below.
+                    isPaused: () => VideoPlayerScreenState.activeGlobalKey != null,
+                  );
+                },
+                dispose: (_, warmer) => warmer.dispose(),
+                lazy: false,
               ),
               ChangeNotifierProvider(
                 create: (context) {

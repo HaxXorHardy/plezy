@@ -3571,7 +3571,10 @@ void main() {
         'year',
         'contentRating',
         'tag',
+        'audioLanguage',
       ]);
+      expect(musicResult.filters.map((filter) => filter.filter), isNot(contains('audioLanguage')));
+      expect(result.cachedValues.containsKey('audioLanguage'), isFalse);
       expect(result.filters.first.filterType, 'boolean');
       expect(result.filters.first.key, 'jellyfin:unwatched');
       expect(result.filters.first.title, 'Unwatched');

@@ -61,6 +61,7 @@ final class AppDatabaseBootstrap {
     Profiles,
     ProfileConnections,
     MusicSessions,
+    AudioLanguageIndexes,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -368,7 +369,7 @@ class AppDatabase extends _$AppDatabase {
   static const FormatException _invalidRecoveryImage = FormatException('Invalid tvOS database recovery image');
 
   @override
-  int get schemaVersion => 25;
+  int get schemaVersion => 26;
 
   @override
   MigrationStrategy get migration {
@@ -765,6 +766,10 @@ class AppDatabase extends _$AppDatabase {
           await _ignoreAlreadyExists('DownloadCollections table', () => m.createTable(downloadCollections));
           await _ignoreAlreadyExists('DownloadCollectionSyncs table', () => m.createTable(downloadCollectionSyncs));
         }
+        if (from < 26) {
+          appLogger.i('Adding AudioLanguageIndexes table (v26 migration)');
+          await _ignoreAlreadyExists('AudioLanguageIndexes table', () => m.createTable(audioLanguageIndexes));
+        }
       },
     );
   }
@@ -1146,6 +1151,21 @@ class AppDatabase extends _$AppDatabase {
   /// teardown).
   Future<void> deleteMusicSessionForProfile(String profileId) async {
     await (delete(musicSessions)..where((t) => t.profileId.equals(profileId))).go();
+  }
+
+  /// Serialized audio-language index of one library, or null when none was
+  /// built yet.
+  Future<String?> getAudioLanguageIndex(String serverId, String libraryId) async {
+    final row = await (select(
+      audioLanguageIndexes,
+    )..where((t) => t.serverId.equals(serverId) & t.libraryId.equals(libraryId))).getSingleOrNull();
+    return row?.data;
+  }
+
+  Future<void> putAudioLanguageIndex(String serverId, String libraryId, String data) {
+    return into(
+      audioLanguageIndexes,
+    ).insertOnConflictUpdate(AudioLanguageIndexRow(serverId: serverId, libraryId: libraryId, data: data));
   }
 
   Future<List<SyncRuleItem>> getSyncRules({String? profileId}) {

@@ -1315,7 +1315,9 @@
       "unwatched": "Ungesehene",
       "unplayed": "Nicht abgespielt",
       "favorites": "Favoriten",
-      "filePath": "Dateipfad"
+      "filePath": "Dateipfad",
+      "audioLanguage": "Audiosprache",
+      "audioLanguageUndetermined": "Unbestimmt"
     },
     "sortLabels": {
       "title": "Titel",

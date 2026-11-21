@@ -266,6 +266,17 @@ String _jellyfinFolderSortName(Map<String, dynamic> item) {
 /// so failures on very large libraries do not prevent the library from opening.
 const _filtersTimeout = Duration(seconds: 8);
 
+/// An audio-language index older than this is topped up with the rows saved
+/// since its last read before it answers a filter.
+const _audioLanguageRefreshAfter = Duration(minutes: 10);
+
+/// An audio-language index older than this is read again in full, which also
+/// drops items deleted from the library since.
+const _audioLanguageRebuildAfter = Duration(days: 7);
+
+/// How long one filtered id list serves further pages of the same query.
+const _audioLanguageMatchesTtl = Duration(minutes: 1);
+
 /// Full field set for the detail screen and the resume / next-up
 /// pre-fetch paths. Mirrors what the Jellyfin web detail view requests.
 const _detailFields =
@@ -362,6 +373,14 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       MediaKind.track => _musicTrackRowFields,
       _ => _browseFields,
     };
+    // `/Items` cannot filter by audio language; those clauses are answered
+    // from the client's index (see [_fetchAudioLanguageFilteredContent]).
+    final hasAudioLanguageClause = query.filters.any(
+      (clause) => clause.field == MediaFilterField.audioLanguage && clause.values.any((value) => value.isNotEmpty),
+    );
+    if (hasAudioLanguageClause && query.kind != MediaKind.artist) {
+      return _fetchAudioLanguageFilteredContent(libraryId, query, fields: fields, abort: abort);
+    }
     final translator = JellyfinLibraryQueryTranslator(userId: connection.userId, parentId: libraryId, fields: fields);
     final params = translator.toQueryParameters(query);
     // MusicAlbum is a folder-like DTO. Asking for UserData makes Jellyfin
@@ -444,8 +463,26 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
         operators: valueOperators,
       ),
     ];
+    // Audio language is answered from the client-side index, so it needs no
+    // facet route and works on both dialects. Its values are left out of
+    // [LibraryFilterResult.cachedValues]: reading them may build the index,
+    // which the editor does only when the category is opened
+    // ([fetchAudioLanguageFilterValues]). Excluding is as cheap as including
+    // there, so both are offered.
+    final audioLanguageFilter = libraryKind?.isMusic == true || libraryKind == MediaKind.photo
+        ? null
+        : MediaFilter(
+            filter: MediaFilterField.audioLanguage,
+            filterType: MediaFilterType.tag,
+            key: 'jellyfin:${MediaFilterField.audioLanguage}',
+            title: t.libraries.filterCategories.audioLanguage,
+            type: 'filter',
+            operators: booleanOperators,
+          );
     final data = await _safeFetchFilterPayload(libraryId);
-    if (data == null) return LibraryFilterResult(filters: filters, cachedValues: const {});
+    if (data == null) {
+      return LibraryFilterResult(filters: [...filters, ?audioLanguageFilter], cachedValues: const {});
+    }
     List<String> stringList(Object? raw) {
       if (raw is! List) return const [];
       return raw.whereType<String>().where((s) => s.isNotEmpty).toList();
@@ -501,6 +538,7 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       }
       values[key] = sorted.map((v) => MediaFilterValue(key: v, title: v)).toList();
     }
+    if (audioLanguageFilter != null) filters.add(audioLanguageFilter);
     return LibraryFilterResult(filters: filters, cachedValues: values);
   }
 
@@ -544,6 +582,281 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       );
     }
     return genres;
+  }
+
+  // ---------------------------------------------------------------------
+  // Audio-language filter
+  // ---------------------------------------------------------------------
+
+  /// Indexes by library id, as last loaded or built in this client.
+  final Map<String, AudioLanguageIndex> _audioLanguageIndexes = {};
+
+  /// In-flight index loads, shared by the filter sheet and the browse query.
+  final Map<String, Future<AudioLanguageIndex>> _audioLanguageIndexLoads = {};
+
+  /// Libraries whose next index load must read everything again, set when the
+  /// user asks the server to rescan or refresh the library.
+  final Set<String> _staleAudioLanguageIndexes = {};
+
+  /// `Fields` value that makes this server return audio streams on list
+  /// rows. `MediaStreams` is the lean one; `MediaSources` is the fallback for
+  /// a server that ignores it on `/Items`.
+  String _audioLanguageStreamsField = 'MediaStreams';
+
+  /// Last filtered id list, so paging through one result does not re-read the
+  /// library's full id list for every page.
+  ({String key, DateTime at, List<String> ids})? _audioLanguageMatches;
+
+  /// Values of the audio-language filter for [libraryId]: every language an
+  /// indexed movie or episode has a track in, the app language first, then
+  /// by how many movies/series carry it. Builds the index on first use.
+  Future<List<MediaFilterValue>> fetchAudioLanguageFilterValues(String libraryId) async {
+    final index = await _ensureAudioLanguageIndex(libraryId);
+    final counts = index.languageCounts();
+    final appLanguage = LocaleSettings.currentLocale.languageCode;
+    final codes = counts.keys.toList()
+      ..sort((a, b) {
+        if (a == appLanguage || b == appLanguage) return a == appLanguage ? -1 : 1;
+        // Undetermined tracks are noise for most users; keep them last.
+        if (a == 'und' || b == 'und') return a == 'und' ? 1 : -1;
+        final byCount = counts[b]!.compareTo(counts[a]!);
+        return byCount != 0 ? byCount : a.compareTo(b);
+      });
+    return [
+      for (final code in codes)
+        MediaFilterValue(
+          key: code,
+          title: code == 'und'
+              ? t.libraries.filterCategories.audioLanguageUndetermined
+              : LanguageCodes.getDisplayName(code),
+        ),
+    ];
+  }
+
+  /// The index a filter answers from. An existing one (in memory or stored)
+  /// is served at once and topped up in the background when due, so opening
+  /// the filter never waits on a refresh; only a library with no index yet
+  /// waits for its first read. Keeping it current is otherwise the job of
+  /// `AudioLanguageIndexWarmer`, which calls [warmAudioLanguageIndex].
+  Future<AudioLanguageIndex> _ensureAudioLanguageIndex(String libraryId) async {
+    final existing = _audioLanguageIndexes[libraryId] ?? await _readStoredAudioLanguageIndex(libraryId);
+    if (existing == null) return _refreshAudioLanguageIndex(libraryId);
+    _audioLanguageIndexes[libraryId] ??= existing;
+    unawaited(
+      _refreshAudioLanguageIndex(libraryId).then<void>(
+        (_) {},
+        onError: (Object e, StackTrace st) =>
+            appLogger.w('Audio language index top-up failed for library $libraryId', error: e, stackTrace: st),
+      ),
+    );
+    return existing;
+  }
+
+  /// Bring the audio-language index of [libraryId] up to date: read it in
+  /// full when there is none (or it is due a rebuild), otherwise read the
+  /// rows saved since its last read when that read is older than
+  /// [refreshAfter]. Pass [Duration.zero] to top up regardless, e.g. after
+  /// the server reported changed content.
+  Future<void> warmAudioLanguageIndex(String libraryId, {Duration refreshAfter = _audioLanguageRefreshAfter}) =>
+      _refreshAudioLanguageIndex(libraryId, refreshAfter: refreshAfter);
+
+  Future<AudioLanguageIndex?> _readStoredAudioLanguageIndex(String libraryId) async {
+    final raw = await _audioLanguageIndexDatabase?.getAudioLanguageIndex(serverId, libraryId);
+    return raw == null ? null : AudioLanguageIndex.fromJson(raw);
+  }
+
+  Future<AudioLanguageIndex> _refreshAudioLanguageIndex(
+    String libraryId, {
+    Duration refreshAfter = _audioLanguageRefreshAfter,
+  }) {
+    final inFlight = _audioLanguageIndexLoads[libraryId];
+    if (inFlight != null) return inFlight;
+    final load = _loadAudioLanguageIndex(libraryId, refreshAfter: refreshAfter);
+    _audioLanguageIndexLoads[libraryId] = load;
+    return load.whenComplete(() {
+      if (identical(_audioLanguageIndexLoads[libraryId], load)) _audioLanguageIndexLoads.remove(libraryId);
+    });
+  }
+
+  /// The app database, or null where none is set up (unit tests): the index
+  /// then lives only as long as this client.
+  AppDatabase? get _audioLanguageIndexDatabase {
+    try {
+      return cache.database;
+    } on StateError {
+      return null;
+    }
+  }
+
+  /// Load the index from memory or the database and refresh it when it is
+  /// missing, older than [_audioLanguageRebuildAfter] or marked stale (full
+  /// read), or last read longer than [refreshAfter] ago (rows saved since).
+  /// A failed refresh keeps serving the previous index.
+  Future<AudioLanguageIndex> _loadAudioLanguageIndex(String libraryId, {required Duration refreshAfter}) async {
+    final db = _audioLanguageIndexDatabase;
+    final index = _audioLanguageIndexes[libraryId] ?? await _readStoredAudioLanguageIndex(libraryId);
+
+    final now = clock.now();
+    final rebuild =
+        index == null ||
+        _staleAudioLanguageIndexes.contains(libraryId) ||
+        now.difference(index.builtAt) > _audioLanguageRebuildAfter;
+    final refresh = !rebuild && now.difference(index.updatedAt) >= refreshAfter;
+    if (!rebuild && !refresh) return _audioLanguageIndexes[libraryId] = index;
+
+    try {
+      final stopwatch = Stopwatch()..start();
+      final built = await AudioLanguageIndex.build(
+        ({required startIndex, required limit, minDateLastSaved}) => _fetchAudioLanguagePage(
+          libraryId,
+          startIndex: startIndex,
+          limit: limit,
+          minDateLastSaved: minDateLastSaved,
+        ),
+        base: rebuild ? null : index,
+      );
+      appLogger.d(
+        'Audio language index for library $libraryId: ${built.leaves.length} items '
+        '(${rebuild ? 'full' : 'incremental'}, ${stopwatch.elapsedMilliseconds} ms)',
+      );
+      _staleAudioLanguageIndexes.remove(libraryId);
+      _audioLanguageIndexes[libraryId] = built;
+      _audioLanguageMatches = null;
+      if (db != null) {
+        try {
+          await db.putAudioLanguageIndex(serverId, libraryId, built.toJson());
+        } catch (e, st) {
+          appLogger.w('Failed to store audio language index for library $libraryId', error: e, stackTrace: st);
+        }
+      }
+      return built;
+    } catch (e, st) {
+      if (index == null) rethrow;
+      appLogger.w(
+        'Audio language index refresh failed for library $libraryId; using the previous one',
+        error: e,
+        stackTrace: st,
+      );
+      return _audioLanguageIndexes[libraryId] = index;
+    }
+  }
+
+  /// One page of the library's movies and episodes with their audio streams.
+  Future<AudioLanguagePage> _fetchAudioLanguagePage(
+    String libraryId, {
+    required int startIndex,
+    required int limit,
+    DateTime? minDateLastSaved,
+  }) async {
+    Future<List<Map<String, dynamic>>> fetch(String streamsField, void Function(int?) onTotal) async {
+      final response = await _http.get(
+        '/Items',
+        queryParameters: {
+          'userId': connection.userId,
+          'ParentId': libraryId,
+          'Recursive': 'true',
+          'IncludeItemTypes': 'Movie,Episode',
+          'Fields': streamsField,
+          'EnableImages': 'false',
+          'EnableUserData': 'false',
+          'StartIndex': '$startIndex',
+          'Limit': '$limit',
+          'EnableTotalRecordCount': 'true',
+          'MinDateLastSaved': ?minDateLastSaved?.toUtc().toIso8601String(),
+          ..._excludeVirtualItemsQuery,
+        },
+      );
+      throwIfHttpError(response);
+      final data = response.data;
+      final total = data is Map<String, dynamic> ? data['TotalRecordCount'] : null;
+      onTotal(total is int ? total : null);
+      return _itemsArray(data);
+    }
+
+    int? total;
+    var items = await fetch(_audioLanguageStreamsField, (value) => total = value);
+    if (!AudioLanguageIndex.pageHasStreams(items) && _audioLanguageStreamsField != 'MediaSources') {
+      appLogger.d('Server returned no MediaStreams on /Items; reading audio languages from MediaSources');
+      _audioLanguageStreamsField = 'MediaSources';
+      items = await fetch(_audioLanguageStreamsField, (value) => total = value);
+    }
+    return (items: items, totalCount: total);
+  }
+
+  /// Browse [query] with its audio-language clauses answered from the index:
+  /// read the ids of every row the rest of the query selects, in the
+  /// requested order, keep the ones the index matches, and load just the
+  /// requested page of those by id.
+  Future<LibraryPage<MediaItem>> _fetchAudioLanguageFilteredContent(
+    String libraryId,
+    LibraryQuery query, {
+    required String fields,
+    AbortController? abort,
+  }) async {
+    final audioClauses = [
+      for (final clause in query.filters)
+        if (clause.field == MediaFilterField.audioLanguage)
+          (values: clause.values.where((value) => value.isNotEmpty).toList(), negated: clause.op.isNegated),
+    ];
+
+    final idParams = JellyfinLibraryQueryTranslator(
+      userId: connection.userId,
+      parentId: libraryId,
+      fields: '',
+    ).toQueryParameters(query.copyWith(offset: 0));
+    idParams
+      ..remove('Limit')
+      ..remove('Fields')
+      ..remove('EnableImageTypes')
+      ..remove('ImageTypeLimit')
+      ..['EnableImages'] = 'false'
+      ..['EnableUserData'] = 'false'
+      ..['EnableTotalRecordCount'] = 'false';
+    final cacheKey = jsonEncode({
+      'library': libraryId,
+      'params': (idParams.entries.map((e) => '${e.key}=${e.value}').toList()..sort()),
+      'audio': [for (final clause in audioClauses) '${clause.negated}:${clause.values.join(',')}'],
+    });
+
+    var matches = _audioLanguageMatches;
+    if (matches == null ||
+        matches.key != cacheKey ||
+        query.offset == 0 ||
+        clock.now().difference(matches.at) > _audioLanguageMatchesTtl) {
+      final index = await _ensureAudioLanguageIndex(libraryId);
+      abort?.throwIfAborted();
+      final response = await _http.get('/Items', queryParameters: idParams, abort: abort);
+      throwIfHttpError(response);
+      final orderedIds = [
+        for (final row in _itemsArray(response.data))
+          if (row['Id'] case final String id when id.isNotEmpty) id,
+      ];
+      matches = (key: cacheKey, at: clock.now(), ids: filterIdsByAudioLanguage(orderedIds, index, audioClauses));
+      _audioLanguageMatches = matches;
+    }
+
+    final pageIds = matches.ids.skip(query.offset).take(query.limit).toList();
+    if (pageIds.isEmpty) {
+      return LibraryPage<MediaItem>(items: const [], totalCount: matches.ids.length, offset: query.offset);
+    }
+    final response = await _http.get(
+      '/Items',
+      queryParameters: {
+        'userId': connection.userId,
+        'Ids': pageIds.join(','),
+        'Fields': fields,
+        'EnableTotalRecordCount': 'false',
+        ...jellyfinImageQueryParameters,
+      },
+      abort: abort,
+    );
+    throwIfHttpError(response);
+    final rows = {
+      for (final row in _itemsArray(response.data))
+        if (row['Id'] case final String id) id: row,
+    };
+    final ordered = [for (final id in pageIds) ?rows[id]];
+    return LibraryPage<MediaItem>(items: _mapItems(ordered), totalCount: matches.ids.length, offset: query.offset);
   }
 
   Future<Map<String, dynamic>?> _safeFetchFilterPayload(String libraryId) async {
@@ -751,6 +1064,9 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       },
     );
     throwIfHttpError(response);
+    // The server re-reads the files, so the next audio-language lookup reads
+    // the whole library again instead of topping up.
+    _staleAudioLanguageIndexes.add(libraryId);
   }
 
   /// Mirrors jellyfin-web's refresh dialog in "Scan for new and updated
@@ -770,6 +1086,9 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       },
     );
     throwIfHttpError(response);
+    // The server re-reads the files, so the next audio-language lookup reads
+    // the whole library again instead of topping up.
+    _staleAudioLanguageIndexes.add(libraryId);
   }
 
   /// Jellyfin has no single-round-trip equivalent of Plex's

@@ -252,6 +252,10 @@ class JellyfinLibraryQueryTranslator implements LibraryQueryTranslator {
         case MediaFilterField.year:
           final years = values.map(int.tryParse).whereType<int>().toList();
           if (years.isNotEmpty) params['Years'] = years.join(',');
+        case MediaFilterField.audioLanguage:
+          // No `/Items` parameter exists; the client filters these clauses
+          // against its audio-language index before it reaches here.
+          break;
       }
     }
     if (wireFilters.isNotEmpty) {

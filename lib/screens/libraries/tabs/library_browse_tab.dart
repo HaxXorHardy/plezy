@@ -18,6 +18,7 @@ import '../../../focus/input_mode_tracker.dart';
 import '../../../media/media_filter.dart';
 import '../../../media/media_sort.dart';
 import '../../../widgets/settings_builder.dart';
+import '../../../services/jellyfin_client.dart';
 import '../../../services/library_query_translator.dart';
 import '../../../services/plex_constants.dart';
 import '../../../utils/error_message_utils.dart';
@@ -1260,6 +1261,14 @@ class _LibraryBrowseTabState extends BaseLibraryTabState<MediaItem, LibraryBrows
 
     final client = context.tryGetPlexClientForServer(serverIdOrNull(widget.library.serverId));
     if (client != null) return client.getFilterValues(filter.key);
+
+    // Audio language is the one MediaBrowser category whose values are not in
+    // the discovery payload: they come from the client's audio-language
+    // index, which may still have to be built.
+    if (filter.filter == MediaFilterField.audioLanguage) {
+      final mediaClient = context.getMediaClientForLibrary(widget.library);
+      if (mediaClient is JellyfinClient) return mediaClient.fetchAudioLanguageFilterValues(widget.library.id);
+    }
 
     // MediaBrowser canonical filter values come from the cached filter
     // discovery payload. If that payload missed a category, there is no

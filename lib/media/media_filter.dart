@@ -70,6 +70,12 @@ abstract final class MediaFilterField {
   static const contentRating = 'contentRating';
   static const tag = 'tag';
 
+  /// Language of an item's audio tracks, as an ISO 639-1 code (`und` when a
+  /// track declares none). Plex evaluates it server-side under this name;
+  /// Jellyfin and Emby have no such query parameter, so their client answers
+  /// it from a locally built index (see `AudioLanguageIndex`).
+  static const audioLanguage = 'audioLanguage';
+
   /// Plex-only: substring match over the item's full file path. Undocumented
   /// but supported on movie and episode queries; it errors on show queries,
   /// so the Plex client only offers it for those two kinds.

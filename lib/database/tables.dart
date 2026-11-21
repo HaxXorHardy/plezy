@@ -370,3 +370,25 @@ class MusicSessions extends Table {
   @override
   Set<Column> get primaryKey => {profileId};
 }
+
+/// Audio-language index of one Jellyfin/Emby library (see
+/// `AudioLanguageIndex`). Neither server can filter `/Items` by audio track
+/// language, so the client reads every movie's and episode's audio streams
+/// once and keeps the result here, outside the volatile `ApiCache` rows that
+/// are dropped on every profile session start.
+///
+/// One row per server and library; [data] is the serialized index.
+@DataClassName('AudioLanguageIndexRow')
+class AudioLanguageIndexes extends Table {
+  /// Server machine id the library belongs to.
+  TextColumn get serverId => text()();
+
+  /// Backend-native library id.
+  TextColumn get libraryId => text()();
+
+  /// `AudioLanguageIndex.toJson` output.
+  TextColumn get data => text()();
+
+  @override
+  Set<Column> get primaryKey => {serverId, libraryId};
+}
