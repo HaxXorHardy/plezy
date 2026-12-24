@@ -1,0 +1,91 @@
+name: Sync Upstream
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Configure Git identity and signing
+        env:
+          SSH_SIGNING_KEY: ${{ secrets.SSH_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SSH_SIGNING_KEY" ]; then
+            echo "::error::Repository secret SSH_SIGNING_KEY is not set (private SSH signing key)."
+            exit 1
+          fi
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_SIGNING_KEY" > "$HOME/.ssh/id_ed25519_signing"
+          chmod 600 "$HOME/.ssh/id_ed25519_signing"
+          git config gpg.format ssh
+          git config user.signingkey "$HOME/.ssh/id_ed25519_signing"
+          git config user.name "Hardy"
+          git config user.email "1397712+HaxXorHardy@users.noreply.github.com"
+          git config commit.gpgsign true
+          git config tag.gpgsign true
+
+      - name: Merge upstream main
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/edde746/plezy.git
+          git fetch --no-tags upstream main:refs/remotes/upstream/main
+          before=$(git rev-parse HEAD)
+          if ! git merge --no-edit -S --no-ff upstream/main; then
+            conflicts=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
+            git merge --abort || true
+            {
+              echo "### Upstream sync conflict"
+              echo ""
+              echo "Conflicting files:"
+              echo '```'
+              echo "$conflicts"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search '"Upstream sync conflict" in:title' --json number --jq '.[0].number // empty')
+            if [ -z "$existing" ]; then
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "Upstream sync conflict" --body "Automatic sync of edde746/plezy:main into main hit merge conflicts: ${conflicts}. Resolve locally, merge upstream/main, and push main."
+            fi
+            exit 1
+          fi
+          after=$(git rev-parse HEAD)
+          if [ "$before" = "$after" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Already up to date with upstream/main."
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          git log --oneline "$before..$after"
+
+      - name: Push main
+        if: steps.merge.outputs.changed == 'true'
+        run: git push origin main
+
+      - name: Trigger CI and fork release
+        if: steps.merge.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
+          gh workflow run fork-release.yml --repo "$GITHUB_REPOSITORY" --ref main
