@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Plezy Fork Updates</title>
+    <item>
+      <title>Version 2.26.0</title>
+      <sparkle:version>160</sparkle:version>
+      <sparkle:shortVersionString>2.26.0</sparkle:shortVersionString>
+      <sparkle:releaseNotesLink>https://github.com/HaxXorHardy/plezy/releases/tag/v2.26.0</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/HaxXorHardy/plezy/releases/download/v2.26.0/plezy-windows-installer.exe"
+                 length="57739409" type="application/octet-stream"
+                 sparkle:edSignature="AhDLO2iVWsBc3uCCgyOEHQAgGvHZ28X68bmN545NiatZUxy4zz+GC+UHW73e8uX052tIIaJot/cEYbEYBKdQCg=="
+                 sparkle:installerArguments="/SILENT /SP-"
+                 sparkle:os="windows" />
+    </item>
+  </channel>
+</rss>
